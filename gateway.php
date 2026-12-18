@@ -235,10 +235,14 @@ class Ipaymu_WC_Gateway extends WC_Payment_Gateway
             "buyerEmail" => !empty($buyerEmail) ? $buyerEmail : null,
             "referenceId" => (string) $order_id,
             "returnUrl" => $this->return_url,
+            // The order key is included so the browser-redirect handler can
+            // verify the visitor owns the order without relying on the session.
             "cancelUrl" =>
                 $this->redirect_url .
                 "&id_order=" .
                 $order_id .
+                "&key=" .
+                rawurlencode($order->get_order_key()) .
                 "&param=cancel",
             "notifyUrl" => $notifyUrl,
             "expired" => (int) $this->expired_time,
@@ -477,6 +481,8 @@ class Ipaymu_WC_Gateway extends WC_Payment_Gateway
         // --- Handle Browser Redirect (GET Request - User redirect back to website) ---
         // Bagian ini dijalankan saat User kembali dari iPaymu (Redirect)
         // Kita tidak perlu validasi signature ketat di sini karena update status sudah dihandle via Webhook (POST)
+        // Redirect dengan order key hanya untuk pengunjung yang terverifikasi.
+        // Lihat can_reveal_order_key().
 
         if (!$order_id) {
             // Coba ambil order ID dari session jika tidak ada di URL
@@ -498,7 +504,9 @@ class Ipaymu_WC_Gateway extends WC_Payment_Gateway
         }
 
         $order = wc_get_order($order_id);
-        if (!$order) {
+
+        // Unknown orders and unverified visitors both go to the shop page.
+        if (!$order || !$this->can_reveal_order_key($order)) {
             wp_safe_redirect(wc_get_page_permalink("shop"));
             exit();
         }
@@ -533,6 +541,58 @@ class Ipaymu_WC_Gateway extends WC_Payment_Gateway
 
         wp_safe_redirect($redirect);
         exit();
+    }
+
+    /**
+     * Decide whether the current visitor may be redirected to the order-received
+     * page with the order key appended.
+     *
+     * Allowed only when one of these holds:
+     * - the request carries the correct order key (constant-time compare);
+     * - the order is the one awaiting payment in this visitor's checkout session;
+     * - the visitor is logged in and owns the order.
+     *
+     * @param WC_Order $order Order being redirected to.
+     * @return bool
+     */
+    private function can_reveal_order_key($order)
+    {
+        $order_key = (string) $order->get_order_key();
+        if ("" === $order_key) {
+            return false;
+        }
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended
+        $supplied_key =
+            isset($_REQUEST["key"]) && is_string($_REQUEST["key"])
+                ? wc_clean(wp_unslash($_REQUEST["key"]))
+                : "";
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+        if ("" !== $supplied_key && hash_equals($order_key, $supplied_key)) {
+            return true;
+        }
+
+        if (isset(WC()->session) && WC()->session) {
+            $order_id = (int) $order->get_id();
+            $session_order_ids = [
+                absint(WC()->session->get("order_awaiting_payment")),
+                absint(WC()->session->get("store_api_draft_order")),
+            ];
+            if ($order_id > 0 && in_array($order_id, $session_order_ids, true)) {
+                return true;
+            }
+        }
+
+        $customer_id = (int) $order->get_customer_id();
+        if (
+            $customer_id > 0 &&
+            is_user_logged_in() &&
+            get_current_user_id() === $customer_id
+        ) {
+            return true;
+        }
+
+        return false;
     }
 
     /**

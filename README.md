@@ -6,7 +6,7 @@ Tags: payment, payment-gateway, indonesia, ecommerce, checkout
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 6.5
-Stable tag: 2.0.3
+Stable tag: 2.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -63,6 +63,13 @@ This plugin connects to the iPaymu API to process payments. It is required for p
 
 == Changelog ==
 
+= 2.0.4 =
+* Security hardening for the payment redirect handler.
+* The cancel URL sent to iPaymu now includes the order key so customers return to their order page.
+
+= 2.0.2 =
+* Fix security
+
 = 2.0.1 =
 * Add HPOS compatibility
 * Add WooCommerce Blocks support
@@ -71,6 +78,9 @@ This plugin connects to the iPaymu API to process payments. It is required for p
 * Align request format with API V2 sample
 
 == Upgrade Notice ==
+
+= 2.0.4 =
+Security update. Recommended for all users.
 
 = 2.0.1 =
 This version includes important compatibility updates for HPOS and Checkout Blocks.

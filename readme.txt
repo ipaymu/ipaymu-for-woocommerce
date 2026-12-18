@@ -4,7 +4,7 @@ Tags: payment, payment-gateway, indonesia, ecommerce, checkout
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 2.0.3
+Stable tag: 2.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -47,6 +47,13 @@ Recommended for secure transactions.
 
 == Changelog ==
 
+= 2.0.4 =
+* Security hardening for the payment redirect handler.
+* The cancel URL sent to iPaymu now includes the order key so customers return to their order page.
+
+= 2.0.2 =
+* Fix security
+
 = 2.0.1 =
 * Add HPOS compatibility
 * Add WooCommerce Blocks compatibility
@@ -54,6 +61,9 @@ Recommended for secure transactions.
 * Fix expired_time bug
 
 == Upgrade Notice ==
+
+= 2.0.4 =
+Security update. Recommended for all users.
 
 = 2.0.1 =
 This update improves API stability, Block Checkout compatibility, and HPOS support.
@@ -63,9 +73,7 @@ This update improves API stability, Block Checkout compatibility, and HPOS suppo
 The plugin exposes a webhook endpoint used for server-to-server notifications from iPaymu.
 Use the following query parameter on your site URL to deliver notifications to the plugin:
 
-```
-?wc-api=Ipaymu_WC_Gateway
-```
+`?wc-api=Ipaymu_WC_Gateway`
 
 Example: `https://example.com/?wc-api=Ipaymu_WC_Gateway`
 
