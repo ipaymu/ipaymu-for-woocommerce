@@ -1,0 +1,78 @@
+name: Deploy to WordPress.org
+
+# Publishes the plugin to the WordPress.org SVN repository.
+#
+# Normal flow: bump "Version:" in ipaymu.php and "Stable tag:" in readme.txt,
+# merge to main, then publish a GitHub Release whose tag equals that version
+# (e.g. 2.0.5, no "v" prefix). The release triggers this workflow.
+#
+# Manual flow: Actions > Deploy to WordPress.org > Run workflow, enter an
+# existing tag. Dry run is on by default and commits nothing to SVN.
+#
+# A version that already exists under tags/ in SVN is never overwritten;
+# the deploy action exits without committing.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to deploy (e.g. 2.0.5)"
+        required: true
+      dry_run:
+        description: "Dry run (do not commit to SVN)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wporg-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Secrets SVN_USERNAME and SVN_PASSWORD live in this environment.
+    # Add required reviewers to the environment to gate every deploy.
+    environment: wordpress-org
+    env:
+      VERSION: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Check out tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.VERSION }}
+
+      - name: Verify version numbers match the tag
+        run: |
+          set -euo pipefail
+          header=$(grep -m1 -E '^[[:space:]]*\*?[[:space:]]*Version:' ipaymu.php | sed -E 's/.*Version:[[:space:]]*//' | tr -d '[:space:]')
+          stable=$(grep -m1 -E '^Stable tag:' readme.txt | sed -E 's/^Stable tag:[[:space:]]*//' | tr -d '[:space:]')
+          echo "tag=$VERSION header=$header stable=$stable"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag must look like 1.2.3 (no v prefix), got '$VERSION'"
+            exit 1
+          fi
+          if [[ "$header" != "$VERSION" || "$stable" != "$VERSION" ]]; then
+            echo "::error::Version mismatch: tag=$VERSION, ipaymu.php Version=$header, readme.txt Stable tag=$stable"
+            exit 1
+          fi
+
+      - name: Lint PHP
+        run: |
+          set -euo pipefail
+          find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Deploy to WordPress.org SVN
+        # 10up/action-wordpress-plugin-deploy 2.3.0, pinned to its commit
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2
+        with:
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: ipaymu-for-woocommerce
+          VERSION: ${{ env.VERSION }}
